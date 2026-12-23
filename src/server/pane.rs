@@ -22,6 +22,10 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::server::launch::Launch;
 use crate::server::record::{RecordTarget, Recorder};
 
+/// The terminal a pane program talks to is koshi's own, not the one that
+/// started the server, so the server's TERM is never passed on.
+const PANE_TERM: &str = "xterm-256color";
+
 /// Signals produced by a pane outside of its command channel.
 pub enum PaneSignal {
     Output(u64, Vec<u8>),
@@ -119,8 +123,7 @@ impl Pane {
         for arg in &launch.args {
             command.arg(arg);
         }
-        let term = std::env::var("TERM").unwrap_or_else(|_| "xterm-256color".to_string());
-        command.env("TERM", term);
+        command.env("TERM", PANE_TERM);
         // A shell can tell it runs inside a pane, so a startup file can avoid
         // attaching a second time.
         command.env("KOSHI_PANE", id.to_string());
