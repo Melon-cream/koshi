@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.1] - 2026-12-23
+
+### Fixed
+
+- Shell and `ls --color=auto` colours no longer depend on how the server was started. A pane is
+  koshi's own terminal, so it now always gets `TERM=xterm-256color` instead of the server's `TERM`
+- A paste into a program on the alternate screen (such as vim with autoindent) keeps its
+  indentation. koshi now turns on bracketed paste (mode 2004) on the outer terminal and forwards
+  the paste, bracketed again only when the pane program asked for it itself
+- A long paste into a program that is not reading no longer freezes koshi. Pane input is written
+  on its own thread, so other tabs, detach, and reattach keep working meanwhile
+
+### Changed
+
+- The client/server protocol moves to version 2. A 0.2.0 server refuses a new client and asks for
+  `koshi kill` before reattaching, instead of dropping the connection on the first paste
+- Pasting multiple lines into a shell now waits for Enter instead of running line by line, which
+  matches a terminal used without koshi
+
 ## [0.2.0] - 2026-11-08
 
 ### Added
