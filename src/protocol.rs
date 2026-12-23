@@ -9,9 +9,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// First released internal protocol. The client and the server are shipped
-/// together, so any mismatch is a stale server, not a compatibility promise.
-pub const PROTOCOL_VERSION: u16 = 1;
+/// The client and the server are shipped together, so any mismatch is a stale
+/// server, not a compatibility promise.
+pub const PROTOCOL_VERSION: u16 = 2;
 /// Also bounds one OSC 52 clipboard message. The client terminal's own limit is
 /// not assumed here.
 pub const MAX_FRAME_LEN: usize = 16 * 1024 * 1024;
@@ -50,6 +50,8 @@ pub enum ClientMsg {
     RecordTail {
         workspace: u64,
     },
+    /// Text the user's terminal delivered as one bracketed paste.
+    Paste(Vec<u8>),
 }
 
 /// A key that leaves the client as a typed value instead of raw bytes.

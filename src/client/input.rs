@@ -6,6 +6,10 @@
 //! Arrows and the paging keys arrive as several bytes and a read may end in the
 //! middle of one. They are decoded here into a `KeyCode` so that the server
 //! decides what they mean and a pane never receives half a sequence.
+//!
+//! The client turns on bracketed paste (2004), so a paste arrives between
+//! `ESC [ 200 ~` and `ESC [ 201 ~`. It leaves as one `Paste` and the server
+//! brackets it again only for a pane that asked for 2004 itself.
 
 use crate::protocol::{KeyCode, MouseAction, MouseButton, MouseInput};
 
@@ -13,10 +17,16 @@ use crate::protocol::{KeyCode, MouseAction, MouseButton, MouseInput};
 /// as ordinary input instead of being buffered without limit.
 const MAX_PENDING: usize = 64;
 
+const PASTE_END: &[u8] = b"\x1b[201~";
+/// A paste is sent in pieces of at most this size so that one message stays
+/// far below `protocol::MAX_FRAME_LEN`.
+const MAX_PASTE: usize = 1 << 20;
+
 pub enum ClientInput {
     Bytes(Vec<u8>),
     Key(KeyCode),
     Mouse(MouseInput),
+    Paste(Vec<u8>),
 }
 
 #[derive(Default)]
@@ -38,6 +48,7 @@ enum State {
         bytes: [u8; 3],
         len: usize,
     },
+    Paste(Vec<u8>),
 }
 
 impl InputParser {
@@ -111,6 +122,13 @@ impl InputParser {
                             out.push(ClientInput::Key(key));
                             State::Ground
                         }
+                        None if byte == b'~' && params == b"200" => {
+                            if alt {
+                                text.push(0x1b);
+                            }
+                            flush(text, out);
+                            State::Paste(Vec::new())
+                        }
                         None if byte == b'M' && params.is_empty() => State::X10 {
                             bytes: [0; 3],
                             len: 0,
@@ -152,6 +170,21 @@ impl InputParser {
                         text.extend_from_slice(&bytes);
                     }
                     State::Ground
+                }
+            }
+            State::Paste(mut body) => {
+                body.push(byte);
+                if body.ends_with(PASTE_END) {
+                    body.truncate(body.len() - PASTE_END.len());
+                    out.push(ClientInput::Paste(body));
+                    State::Ground
+                } else if body.len() >= MAX_PASTE {
+                    // Keep what may be the start of the end marker.
+                    let tail = body.split_off(body.len() - (PASTE_END.len() - 1));
+                    out.push(ClientInput::Paste(body));
+                    State::Paste(tail)
+                } else {
+                    State::Paste(body)
                 }
             }
         };
