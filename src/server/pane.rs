@@ -312,6 +312,10 @@ impl Pane {
         self.term.mode().contains(TermMode::ALT_SCREEN)
     }
 
+    pub fn bracketed_paste(&self) -> bool {
+        self.term.mode().contains(TermMode::BRACKETED_PASTE)
+    }
+
     pub fn app_cursor(&self) -> bool {
         self.term.mode().contains(TermMode::APP_CURSOR)
     }

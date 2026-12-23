@@ -234,6 +234,9 @@ async fn run_client(stream: UnixStream, _config: Config) -> Result<i32> {
                 Some(Some(ClientInput::Mouse(event))) => {
                     let _ = out_tx.send(ClientMsg::Mouse(event));
                 }
+                Some(Some(ClientInput::Paste(bytes))) => {
+                    let _ = out_tx.send(ClientMsg::Paste(bytes));
+                }
             },
             _ = winch.recv() => {
                 if let Ok((cols, rows)) = crossterm::terminal::size() {

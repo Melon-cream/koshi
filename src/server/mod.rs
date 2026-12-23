@@ -301,6 +301,11 @@ fn handle_core_msg(session: &mut Session, msg: CoreMsg) -> bool {
                     session.notice(id, format!("{err:#}"));
                 }
             }
+            ClientMsg::Paste(bytes) => {
+                if let Err(err) = session.handle_paste(id, &bytes) {
+                    session.notice(id, format!("{err:#}"));
+                }
+            }
             ClientMsg::Resize { cols, rows } => session.resize(cols, rows),
             ClientMsg::Detach => session.remove_client(id),
             ClientMsg::RecordTail { workspace } => {

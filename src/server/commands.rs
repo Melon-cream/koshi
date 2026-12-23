@@ -51,6 +51,35 @@ impl Session {
         self.finish_input(id, state_changed, commands)
     }
 
+    /// Outside normal input (a pending leader, an overlay, a rename) a paste
+    /// counts as typing.
+    pub fn handle_paste(&mut self, id: u64, bytes: &[u8]) -> Result<()> {
+        let normal = self
+            .client_mut(id)
+            .is_some_and(|client| matches!(client.input, InputState::Normal));
+        if !normal {
+            return self.handle_input(id, bytes);
+        }
+        let Some(tab) = self.active_tab_mut() else {
+            return Ok(());
+        };
+        let typing = tab.typing_pane();
+        let Some(pane) = tab.pane_mut(typing) else {
+            return Ok(());
+        };
+        let wrote = if pane.bracketed_paste() {
+            pane.write(&[b"\x1b[200~", bytes, b"\x1b[201~"].concat())
+        } else {
+            pane.write(bytes)
+        };
+        pane.focus_live();
+        if wrote.is_ok() {
+            self.dirty = true;
+            self.pending_save = true;
+        }
+        Ok(())
+    }
+
     pub(super) fn finish_input(
         &mut self,
         id: u64,

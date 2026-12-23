@@ -99,3 +99,60 @@ fn mouse_reports_are_still_parsed() {
         })]
     ));
 }
+
+fn only_paste(out: Vec<ClientInput>) -> Vec<u8> {
+    assert_eq!(out.len(), 1, "expected one event");
+    match out.into_iter().next() {
+        Some(ClientInput::Paste(bytes)) => bytes,
+        _ => panic!("expected a paste"),
+    }
+}
+
+#[test]
+fn a_bracketed_paste_is_one_event_without_the_markers() {
+    let mut parser = InputParser::new();
+    let out = feed(&mut parser, b"\x1b[200~if x:\r\t  y\x1b[A\x1b[201~");
+    assert_eq!(only_paste(out), b"if x:\r\t  y\x1b[A");
+}
+
+#[test]
+fn a_paste_split_across_reads_waits_for_the_end_marker() {
+    let mut parser = InputParser::new();
+    assert!(feed(&mut parser, b"\x1b[20").is_empty());
+    assert!(feed(&mut parser, b"0~  one\r").is_empty());
+    assert!(feed(&mut parser, b"  two\x1b[2").is_empty());
+    assert_eq!(only_paste(feed(&mut parser, b"01~")), b"  one\r  two");
+    assert!(matches!(feed(&mut parser, b"z").as_slice(), [ClientInput::Bytes(b)] if b == b"z"));
+}
+
+#[test]
+fn text_before_a_paste_stays_typing() {
+    let mut parser = InputParser::new();
+    let out = feed(&mut parser, b"ab\x1b[200~cd\x1b[201~");
+    assert!(matches!(
+        out.as_slice(),
+        [ClientInput::Bytes(typed), ClientInput::Paste(pasted)] if typed == b"ab" && pasted == b"cd"
+    ));
+}
+
+#[test]
+fn a_huge_paste_leaves_in_pieces_that_keep_every_byte() {
+    let mut parser = InputParser::new();
+    let body = vec![b'x'; MAX_PASTE * 2 + 10];
+    let mut input = b"\x1b[200~".to_vec();
+    input.extend_from_slice(&body);
+    input.extend_from_slice(PASTE_END);
+    let out = feed(&mut parser, &input);
+    assert!(out.len() > 1);
+    let mut joined = Vec::new();
+    for event in out {
+        match event {
+            ClientInput::Paste(piece) => {
+                assert!(piece.len() <= MAX_PASTE);
+                joined.extend_from_slice(&piece);
+            }
+            _ => panic!("expected only paste pieces"),
+        }
+    }
+    assert_eq!(joined, body);
+}
