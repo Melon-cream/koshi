@@ -1,11 +1,12 @@
-//! One pane: the PTY, the terminal state, and the reader thread.
+//! One pane: the PTY, the terminal state, and the threads that read and write it.
 
+mod input;
 mod record;
 mod render;
 mod text;
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::thread;
 
 use alacritty_terminal::event::{Event, EventListener};
@@ -19,6 +20,7 @@ use anyhow::{Context, Result};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tokio::sync::mpsc::UnboundedSender;
 
+use self::input::PtyInput;
 use crate::server::launch::Launch;
 use crate::server::record::{RecordTarget, Recorder};
 
@@ -78,7 +80,7 @@ pub struct Pane {
     term: Term<PaneEvents>,
     processor: Processor,
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    input: PtyInput,
     child: Box<dyn Child + Send + Sync>,
     size: PaneSize,
     exited: bool,
@@ -191,7 +193,7 @@ impl Pane {
             term,
             processor,
             master: pair.master,
-            writer,
+            input: PtyInput::spawn(writer),
             child,
             size,
             exited: false,
@@ -263,8 +265,7 @@ impl Pane {
     }
 
     pub fn write(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-        self.writer.write_all(bytes)?;
-        self.writer.flush()
+        self.input.send(bytes)
     }
 
     pub fn resize(&mut self, cols: u16, rows: u16) -> bool {
